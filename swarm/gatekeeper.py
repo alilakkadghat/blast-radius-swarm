@@ -144,8 +144,13 @@ def upsert_github_pr_comment(
             comment_id = existing_comment["id"]
             patch_url = f"{base}/repos/{repository}/issues/comments/{comment_id}"
             resp = client.patch(patch_url, headers=headers, json={"body": body})
-            resp.raise_for_status()
-            return str(resp.json().get("html_url", patch_url))
+            if resp.status_code != 403:
+                resp.raise_for_status()
+                return str(resp.json().get("html_url", patch_url))
+            logger.warning(
+                "Cannot edit existing comment %s (authored by another actor); creating a new comment.",
+                comment_id,
+            )
 
         create_resp = client.post(list_url, headers=headers, json={"body": body})
         create_resp.raise_for_status()
