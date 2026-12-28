@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets
+.env
+.env.local
+
+# Swarm runtime outputs
+.blackboard/
+artifacts/
+
+# Sample app build & runtime files
+sample-app/frontend/node_modules/
+sample-app/frontend/dist/
+sample-app/backend/*.db
+sample-app/backend/*.sqlite3
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

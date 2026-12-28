@@ -1,0 +1,19 @@
+diff --git a/sample-app/backend/main.py b/sample-app/backend/main.py
+index 1111111..2222222 100644
+--- a/sample-app/backend/main.py
++++ b/sample-app/backend/main.py
+@@ -71,14 +71,6 @@ def get_checkout() -> dict[str, Any]:
+     }
+ 
+ 
+-@app.post("/api/orders")
+-def post_order(payload: OrderCreateRequest) -> dict[str, Any]:
+-    return db.create_order(
+-        customer_name=payload.customer_name.strip(),
+-        shipping_address=payload.shipping_address.strip(),
+-    )
+-
+-
+ @app.get("/api/orders")
+ def get_orders() -> dict[str, list[dict[str, Any]]]:
+     return {"orders": db.list_orders()}

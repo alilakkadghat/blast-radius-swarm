@@ -1,0 +1,14 @@
+diff --git a/sample-app/frontend/src/styles.css b/sample-app/frontend/src/styles.css
+index 1111111..2222222 100644
+--- a/sample-app/frontend/src/styles.css
++++ b/sample-app/frontend/src/styles.css
+@@ -75,7 +75,7 @@
+ .card {
+   background: var(--surface);
+   border: 1px solid var(--border);
+   border-radius: 12px;
+-  padding: 18px;
++  padding: 20px;
+ }
+ 
+ .card h3 {

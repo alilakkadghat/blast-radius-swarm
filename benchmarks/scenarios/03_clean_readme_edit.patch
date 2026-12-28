@@ -1,0 +1,12 @@
+diff --git a/README.md b/README.md
+index 1111111..2222222 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # Blast Radius PR Swarm
+ 
+-Noise-free runtime PR verification built on **Stateful Swarms** (shared, persistent plain-JSON blackboard state with zero database or hosted infrastructure) and **Playwright**.
++Noise-free runtime PR verification powered by **Stateful Swarms** (shared, persistent plain-JSON blackboard state with zero external database or hosted infrastructure) and **Playwright**.
+ 
+ Most AI code review bots flood pull requests with low-signal style nitpicks while missing silent runtime regressions (such as a renamed backend JSON key or SQL column breaking a frontend page). Blast Radius PR Swarm maps a PR's git diff to affected routes, tests **only** those routes in headless Chromium, and enforces a strict **Silence by Default** invariant — posting a single, evidence-backed PR comment only when it captures a reproducible runtime failure.
+ 

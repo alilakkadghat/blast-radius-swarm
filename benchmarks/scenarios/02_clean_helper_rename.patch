@@ -1,0 +1,35 @@
+diff --git a/sample-app/backend/db.py b/sample-app/backend/db.py
+index 1111111..2222222 100644
+--- a/sample-app/backend/db.py
++++ b/sample-app/backend/db.py
+@@ -28,7 +28,7 @@ def get_connection() -> sqlite3.Connection:
+     return conn
+ 
+ 
+-def _round_money(value: float) -> float:
++def _round_currency(value: float) -> float:
+     """Round currency values consistently to two decimal places."""
+     return round(float(value), 2)
+ 
+@@ -158,7 +158,7 @@ def get_checkout_summary() -> dict[str, Any]:
+     items: list[dict[str, Any]] = []
+     subtotal = 0.0
+     for row in rows:
+-        line_total = _round_money(row["price"] * row["quantity"])
++        line_total = _round_currency(row["price"] * row["quantity"])
+         subtotal += line_total
+         items.append(
+             {
+@@ -172,9 +172,9 @@ def get_checkout_summary() -> dict[str, Any]:
+             }
+         )
+ 
+-    subtotal = _round_money(subtotal)
+-    tax = _round_money(subtotal * 0.08)
+-    total_price = _round_money(subtotal + tax)
++    subtotal = _round_currency(subtotal)
++    tax = _round_currency(subtotal * 0.08)
++    total_price = _round_currency(subtotal + tax)
+     return {
+         "items": items,
+         "item_count": sum(item["quantity"] for item in items),
