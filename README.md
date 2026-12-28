@@ -4,17 +4,34 @@ Noise-free runtime PR verification built on **Stateful Swarms** (shared, persist
 
 Most AI code review bots flood pull requests with low-signal style nitpicks while missing silent runtime regressions (such as a renamed backend JSON key or SQL column breaking a frontend page). Blast Radius PR Swarm maps a PR's git diff to affected routes, tests **only** those routes in headless Chromium, and enforces a strict **Silence by Default** invariant — posting a single, evidence-backed PR comment only when it captures a reproducible runtime failure.
 
+## Use the Published `pr-swarm` GitHub App (2-Minute Setup)
+
+Want to use **Blast Radius PR Swarm** on your own repositories right now with **zero servers to host**?
+
+1. **Install the GitHub App:** Visit **[github.com/apps/pr-swarm](https://github.com/apps/pr-swarm)**, click **Install**, and select the repositories you want verified.
+2. **Add `.blast-radius.yml` to your repository root** so `pr-swarm[bot]` knows how to build and start your app:
+   ```yaml
+   build_command: "npm ci && npm run build"
+   start_command: "npm run preview -- --host 127.0.0.1 --port 3000"
+   health_url: "http://127.0.0.1:3000"
+   app_url: "http://127.0.0.1:3000"
+   ```
+   *(Works with any stack — FastAPI, Next.js, Vite, Express, Django, etc. See [.blast-radius.yml](.blast-radius.yml) in this repo for a FastAPI + React example.)*
+3. **Open a Pull Request:**
+   - **Clean PRs** (docs, CSS, safe refactors) → **0 comments** (*Silence by Default*).
+   - **Breaking PRs** → **`pr-swarm[bot]`** posts **1 deduplicated comment** with the exact headless-Chromium error, reproduction steps, root cause, and minimal unified diff fix.
+
 ## Architecture
 
 ```mermaid
 flowchart TD
     Diff["git diff + lightweight repo map"] --> A1["Agent 1: Blast-Radius Mapper<br/>(swarm/mapper.py)"]
-    A1 -->|Writes affected_routes[] & risk_level| BB1[("JSON Blackboard<br/>.blackboard/state.json")]
+    A1 -->|"Writes affected_routes and risk_level"| BB1[("JSON Blackboard<br/>.blackboard/state.json")]
     BB1 --> A2["Agent 2: Browser Verifier<br/>(swarm/verifier.py)"]
-    A2 -->|"0 affected routes: skip Chromium<br/>≥1 route: Playwright + traces"| BB2[("JSON Blackboard<br/>.blackboard/state.json")]
+    A2 -->|"0 routes: skip Chromium<br/>1+ routes: Playwright + traces"| BB2[("JSON Blackboard<br/>.blackboard/state.json")]
     BB2 --> A3["Agent 3: Gatekeeper Reporter<br/>(swarm/gatekeeper.py)"]
-    A3 -->|verified_failures == []| Silent["Exit 0 • 0 PR comments"]
-    A3 -->|verified_failures != []| Comment["Upsert 1 PR comment<br/>with screenshot, trace & patch"]
+    A3 -->|"0 verified failures"| Silent["Exit 0 • 0 PR comments"]
+    A3 -->|"1+ verified failures"| Comment["Upsert 1 PR comment<br/>with screenshot, trace & patch"]
 ```
 
 ## Core Principles
