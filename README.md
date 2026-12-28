@@ -230,3 +230,12 @@ All 20 unit tests (`test_blackboard.py`, `test_mapper.py`, `test_gatekeeper.py`,
 ```bash
 pytest -W error
 ```
+
+## Credits & Author
+
+- **Author:** Ali — GitHub: [@alilakkadghat](https://github.com/alilakkadghat) · Email: `ali280306@gmail.com`
+- **Built with:** [Stateful Swarms](https://github.com/dl1683/irys-stateful-swarms) (`@iqidis/blackboard-mcp`), [Google Gemini](https://ai.google.dev/) (`google-genai`), [Playwright](https://playwright.dev/), [FastAPI](https://fastapi.tiangolo.com/), and [React + Vite](https://vite.dev/).
+
+## License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
