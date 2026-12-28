@@ -119,6 +119,17 @@ Latest live benchmark results (`gemini` / `gemini-3.1-flash-lite` across all 6 s
 | **Blast Radius PR Swarm (3-Agent + Playwright)** | **0/3 (0%)** | **3/3 (100%) (browser proof)** | **5797** | **47.85s** |
 <!-- BENCHMARK_TABLE_END -->
 
+### 3-Agent Live Walkthrough: Clean API Addition vs. Breaking Key Rename
+
+Both runs below executed all 3 agents (`Mapper → Verifier → Gatekeeper`) with live `gemini-3.1-flash-lite` + headless Chromium:
+
+| Dimension | Case 1: Clean API Addition (`"currency": "USD"`) | Case 2: Breaking Key Rename (`total_price` → `totalPrice`) |
+| --- | --- | --- |
+| **Agent 1 (Mapper — Gemini)** | Mapped `["/checkout"]` (`risk: low`) | Mapped `["/checkout"]` (`risk: medium`) |
+| **Agent 2 (Verifier — Chromium)** | Tested 1 route → **0 failures** (`7.61s`) | Tested 1 route → **1 `page_error`** (`5.47s`) + `.png` + `.zip` |
+| **Agent 3 (Gatekeeper)** | `silent` (0 PR comments, no LLM patch call) | `comment` (Gemini root cause + minimal unified diff) |
+| **Total Tokens / Latency** | `5,215` tokens / `9.10s` | `5,981` tokens / `8.40s` |
+
 ## Running Unit Tests
 
 ```bash
