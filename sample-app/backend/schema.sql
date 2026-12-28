@@ -22,7 +22,7 @@ CREATE TABLE orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     customer_name TEXT NOT NULL,
     shipping_address TEXT NOT NULL,
-    total_amount REAL NOT NULL,
+    grand_total REAL NOT NULL,
     status TEXT NOT NULL DEFAULT 'confirmed',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
