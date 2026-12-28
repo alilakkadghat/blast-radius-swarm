@@ -69,7 +69,7 @@ def get_checkout() -> dict[str, Any]:
         "item_count": summary["item_count"],
         "subtotal": summary["subtotal"],
         "tax": summary["tax"],
-        "total_price": summary["total_price"],
+        "totalPrice": summary["total_price"],
     }
 
 
