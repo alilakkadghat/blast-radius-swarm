@@ -100,6 +100,7 @@ def run_swarm(
     repo_dir: str | Path = ".",
     diff_file: str | Path | None = None,
     provider: LLMProvider | None = None,
+    github_token: str | None = None,
 ) -> BlackboardState:
     """Execute the full 3-agent Blast Radius PR Swarm pipeline."""
     repo_path = Path(repo_dir).resolve()
@@ -144,6 +145,7 @@ def run_swarm(
             store=store,
             provider=active_provider,
             dry_run=dry_run,
+            github_token=github_token,
         )
         return final_state
     except Exception as exc:

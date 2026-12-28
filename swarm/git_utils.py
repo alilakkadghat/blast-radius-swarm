@@ -149,7 +149,22 @@ def build_repo_context(repo_dir: str | Path = ".") -> RepoContext:
     root = Path(repo_dir).resolve()
     ctx = RepoContext()
 
-    ignore_dirs = {"node_modules", ".git", ".venv", "venv", "dist", "__pycache__", ".blackboard", "artifacts"}
+    ignore_dirs = {
+        "node_modules",
+        ".git",
+        ".venv",
+        "venv",
+        "dist",
+        "build",
+        ".next",
+        "__pycache__",
+        ".blackboard",
+        "artifacts",
+        "tests",
+        "benchmarks",
+    }
+    # If indexing this monorepo itself, skip the swarm/app harness internals so repo context stays focused on the app.
+    is_monorepo = (root / "sample-app").is_dir() and (root / "swarm").is_dir()
 
     def _iter_files(suffixes: tuple[str, ...]) -> list[Path]:
         found: list[Path] = []
@@ -157,20 +172,21 @@ def build_repo_context(repo_dir: str | Path = ".") -> RepoContext:
             if any(part in ignore_dirs for part in path.parts):
                 continue
             if path.is_file() and path.suffix.lower() in suffixes:
+                rel = path.relative_to(root).as_posix()
+                if is_monorepo and rel.startswith(("swarm/", "app/")):
+                    continue
                 found.append(path)
         return sorted(found)
 
-    # 1. Backend Python files (FastAPI routes + DB queries)
+    # 1. Backend Python files (FastAPI/Flask routes + DB helpers)
     for py_file in _iter_files((".py",)):
         rel = py_file.relative_to(root).as_posix()
-        if not rel.startswith("sample-app/"):
-            continue
         text = py_file.read_text(encoding="utf-8", errors="replace")
         for method, route in FASTAPI_ROUTE_RE.findall(text):
             ctx.backend_endpoints.append(
                 {"method": method.upper(), "path": route, "file": rel}
             )
-        if rel.endswith(("main.py", "db.py")):
+        if len(ctx.key_files_summary) < 6 and rel.endswith(("main.py", "app.py", "routes.py", "db.py")):
             ctx.key_files_summary[rel] = text[:4500]
 
     # 2. SQL schema files
@@ -178,13 +194,13 @@ def build_repo_context(repo_dir: str | Path = ".") -> RepoContext:
         rel = sql_file.relative_to(root).as_posix()
         ctx.schema_files[rel] = sql_file.read_text(encoding="utf-8", errors="replace")[:3000]
 
-    # 3. Frontend React source files
+    # 3. Frontend source files (React / Vite / Next.js / JS / TS)
     routes_seen: set[str] = set()
     calls_seen: set[str] = set()
     testids_seen: set[str] = set()
     for fe_file in _iter_files((".jsx", ".tsx", ".js", ".ts")):
         rel = fe_file.relative_to(root).as_posix()
-        if "frontend/src/" not in rel:
+        if rel.endswith((".config.js", ".config.ts", ".d.ts")):
             continue
         text = fe_file.read_text(encoding="utf-8", errors="replace")
         for route in REACT_ROUTE_RE.findall(text):
@@ -199,7 +215,7 @@ def build_repo_context(repo_dir: str | Path = ".") -> RepoContext:
             if "${" not in tid and tid not in testids_seen:
                 testids_seen.add(tid)
                 ctx.frontend_testids.append(tid)
-        if rel.endswith(("App.jsx", "App.tsx")):
+        if len(ctx.key_files_summary) < 10 and rel.endswith(("App.jsx", "App.tsx", "page.tsx", "page.jsx")):
             ctx.key_files_summary[rel] = text[:5500]
 
     return ctx

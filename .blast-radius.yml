@@ -1,0 +1,10 @@
+# Per-repository configuration read by the Blast Radius PR Swarm GitHub App.
+# Drop this file in the root of any repository where the GitHub App is installed.
+
+build_command: "cd sample-app/frontend && npm ci && npm run build"
+start_command: "python -m uvicorn backend.main:app --app-dir sample-app --host 127.0.0.1 --port 8000"
+health_url: "http://127.0.0.1:8000/health"
+app_url: "http://127.0.0.1:8000"
+provider: "gemini"
+startup_timeout_s: 30
+build_timeout_s: 180
