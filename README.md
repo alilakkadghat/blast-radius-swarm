@@ -19,10 +19,31 @@ flowchart TD
 
 ## Core Principles
 
-- **Silence by Default:** Clean refactors (docs, CSS, internal helper renames) produce **0 PR comments** and exit `0`.
+- **Silence by Default:** Clean refactors (docs, CSS, internal helper renames, or verified non-breaking API changes) produce **0 PR comments** and exit `0`.
 - **Evidence-Backed Reports Only:** Breaking PRs receive **1 deduplicated comment** (`<!-- blast-radius-swarm-comment -->`) with the exact runtime error or HTTP status, reproduction steps, screenshot & Playwright trace paths, and a minimal unified diff fix.
 - **Plain-JSON Shared State (`@iqidis/blackboard-mcp` Compatible):** Every run persists typed Pydantic state transitions (`initialized -> mapped -> verified -> reported`) in `.blackboard/state.json`. `.mcp.json` is pre-configured at the repo root so Claude Code or Codex CLI can inspect or continue runs via `@iqidis/blackboard-mcp`.
-- **Pluggable LLM Providers:** Supports `gemini` (`google-genai`, default `gemini-2.5-flash`), `irys` (OpenAI-compatible REST adapter for Irys Long-Context API), and `heuristic` (deterministic offline static-analysis mode).
+- **Pluggable LLM Providers:** Supports `gemini` (`google-genai`, default `gemini-2.5-flash`, configurable via `GEMINI_MODEL`), `irys` (OpenAI-compatible REST adapter for Irys Long-Context API), and `heuristic` (deterministic offline static-analysis mode).
+- **Drop-In Anywhere:** Run locally via CLI/MCP, inside GitHub Actions with a single workflow file, or across any repository via the hosted **GitHub App (`pr-swarm[bot]`)** + `.blast-radius.yml`.
+
+## Repository Structure
+
+```text
+blast-radius-swarm/
+├── swarm/                  # Core 3-agent engine (mapper, verifier, gatekeeper, blackboard, providers, CLI)
+├── app/                    # Multi-repo GitHub App webhook server (HMAC auth, JWT -> install token, isolated runner)
+├── sample-app/             # Self-contained FastAPI + SQLite + React/Vite storefront for instant demos
+├── benchmarks/             # 6 reproducible PR patches (3 clean + 3 breaking) + compare.py harness + results.md
+├── tests/                  # 20 unit tests (blackboard, mapper, gatekeeper, GitHub App webhook & auth)
+├── .github/workflows/      # Automated GitHub Actions PR verification workflow
+├── .blast-radius.yml       # Per-repo build/start/health config read by the GitHub App
+├── .mcp.json               # @iqidis/blackboard-mcp server configuration
+└── Dockerfile              # Production container (Playwright Chromium + Python + Node.js 20) for Cloud Run
+```
+
+## Live Proof on This Repository
+
+- **Clean PR (Silence by Default):** [PR #2](https://github.com/alilakkadghat/blast-radius-swarm/pull/2) — 1-line CSS padding change → **0 PR comments**, green check, Chromium skipped.
+- **Breaking PR (`pr-swarm[bot]` on Cloud Run):** [PR #4](https://github.com/alilakkadghat/blast-radius-swarm/pull/4) — removed `POST /api/orders` → caught `HTTP 405` on `/checkout` in headless Chromium and posted root cause + minimal unified diff patch.
 
 ## Quickstart
 
@@ -49,8 +70,9 @@ Copy `.env.example` to `.env` and populate your API keys:
 ```bash
 cp .env.example .env
 # GEMINI_API_KEY=...
-# GITHUB_TOKEN=... (only needed when not using --dry-run)
-# IRYS_API_KEY=... (optional, for --provider irys)
+# GEMINI_MODEL=gemini-2.5-flash  # optional override
+# GITHUB_TOKEN=...               # only needed when not using --dry-run
+# IRYS_API_KEY=...               # optional, for --provider irys
 ```
 
 ### 3. Run Locally (`--auto-start-app` + `--dry-run`)
@@ -58,7 +80,7 @@ cp .env.example .env
 ```bash
 python -m swarm.run \
   --pr 12 \
-  --repo owner/blast-radius-swarm \
+  --repo alilakkadghat/blast-radius-swarm \
   --base-ref origin/main \
   --head-ref HEAD \
   --app-url http://127.0.0.1:8000 \
@@ -73,16 +95,37 @@ To test a specific scenario patch offline without API keys:
 ```bash
 python -m swarm.run \
   --pr 42 \
-  --repo owner/blast-radius-swarm \
+  --repo alilakkadghat/blast-radius-swarm \
   --diff-file benchmarks/scenarios/04_breaking_json_key_rename.patch \
   --provider heuristic \
   --auto-start-app \
   --dry-run
 ```
 
+## Multi-Repo GitHub App (`pr-swarm[bot]`)
+
+To verify pull requests across **any** repository with 1-click install and a dedicated `[bot]` commenter:
+
+1. **Add `.blast-radius.yml` to the root of each target repository:**
+   ```yaml
+   build_command: "cd sample-app/frontend && npm ci && npm run build"
+   start_command: "python -m uvicorn backend.main:app --app-dir sample-app --host 127.0.0.1 --port 8000"
+   health_url: "http://127.0.0.1:8000/health"
+   app_url: "http://127.0.0.1:8000"
+   provider: "gemini"
+   ```
+2. **Deploy the webhook server (`Dockerfile` → Google Cloud Run / Railway / Render / Fly.io):**
+   - Required environment variables / secrets: `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY` (or `GITHUB_PRIVATE_KEY_PATH`), `GITHUB_WEBHOOK_SECRET`, `GEMINI_API_KEY` (and optional `GEMINI_MODEL`).
+   - **Cloud Run settings:** Enable **"CPU is always allocated"** (`--no-cpu-throttling`) so background verification jobs finish after returning `202 Accepted`, with at least **`2 GiB` RAM** and **`2 vCPU`** for Vite builds + headless Chromium.
+   - Orchestrator secrets are automatically stripped from target-repo `build_command` and `start_command` subprocesses (`app/config.py`).
+3. **Run the webhook server locally for development:**
+   ```bash
+   uvicorn app.webhook_server:app --host 0.0.0.0 --port 8080
+   ```
+
 ## GitHub Actions Drop-In CI
 
-`.github/workflows/blast-radius.yml` runs automatically on every `pull_request` (`opened`, `synchronize`). Add `GEMINI_API_KEY` to your repository secrets; `GITHUB_TOKEN` is injected automatically with `pull-requests: write`. Screenshots, Playwright traces, and `.blackboard/state.json` are always uploaded as workflow artifacts.
+Prefer zero external hosting? [.github/workflows/blast-radius.yml](.github/workflows/blast-radius.yml) runs automatically on every `pull_request` (`opened`, `synchronize`). Add `GEMINI_API_KEY` (and optional `GEMINI_MODEL`) to your repository secrets/variables; `GITHUB_TOKEN` is injected automatically with `pull-requests: write`. Screenshots, Playwright traces, and `.blackboard/state.json` are always uploaded as workflow artifacts.
 
 ## MCP Integration (`@iqidis/blackboard-mcp`)
 
@@ -132,6 +175,8 @@ Both runs below executed all 3 agents (`Mapper → Verifier → Gatekeeper`) wit
 
 ## Running Unit Tests
 
+All 20 unit tests (`test_blackboard.py`, `test_mapper.py`, `test_gatekeeper.py`, `test_webhook_app.py`) pass with zero warnings:
+
 ```bash
-pytest
+pytest -W error
 ```

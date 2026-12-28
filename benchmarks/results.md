@@ -20,3 +20,9 @@
 | `breaking-json-key-rename` | breaking | Flagged (unverified) | Caught: page_error on /checkout: Cannot read properties of undefined (reading 'toFixed') | 8.68s |
 | `breaking-sql-column-rename` | breaking | Flagged (unverified) | Caught: network_error on /checkout: HTTP 500 on POST /api/orders | 14.53s |
 | `breaking-removed-order-route` | breaking | Flagged (unverified) | Caught: network_error on /checkout: HTTP 405 on POST /api/orders | 257.10s |
+
+## Notes
+
+- **Zero Clean-PR Noise:** All 3 clean refactors (`clean-css-padding`, `clean-helper-rename`, `clean-readme-edit`) resulted in `routes_tested=0` and `0` PR comments under *Silence by Default*, whereas the single-prompt baseline posted a false-positive review comment on `clean-helper-rename`.
+- **Latency Note:** Typical single-PR runtime for a breaking PR is **8–15s** (see `breaking-json-key-rename` at `8.68s` and `breaking-sql-column-rename` at `14.53s`). The `257.10s` duration on the final scenario (`breaking-removed-order-route`) reflects automatic `google-genai` SDK retry backoff on free-tier requests-per-minute limits during back-to-back benchmark execution.
+- **Reproduce:** Run `python -m benchmarks.compare --provider gemini` (live LLM) or `python -m benchmarks.compare --provider heuristic` (offline deterministic mode).
