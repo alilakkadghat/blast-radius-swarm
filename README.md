@@ -4,6 +4,14 @@ Noise-free runtime PR verification built on **Stateful Swarms** (shared, persist
 
 Most AI code review bots flood pull requests with low-signal style nitpicks while missing silent runtime regressions (such as a renamed backend JSON key or SQL column breaking a frontend page). Blast Radius PR Swarm maps a PR's git diff to affected routes, tests **only** those routes in headless Chromium, and enforces a strict **Silence by Default** invariant — posting a single, evidence-backed PR comment only when it captures a reproducible runtime failure.
 
+## Who Uses It
+
+| Who | How they use Blast Radius PR Swarm |
+| :--- | :--- |
+| **Solo developers & startups** | Install [`pr-swarm[bot]`](https://github.com/apps/pr-swarm) + add a 4-line `.blast-radius.yml` to catch silent API/SQL breaks before merging without maintaining brittle E2E suites. |
+| **Security-conscious engineering teams** | Drop in [.github/workflows/blast-radius.yml](.github/workflows/blast-radius.yml) so every PR is verified inside their own GitHub Actions runners with zero external hosting. |
+| **AI-assisted coding workflows (Claude Code / Codex CLI)** | Inspect, audit, or resume any `.blackboard/state.json` run directly via `@iqidis/blackboard-mcp` ([.mcp.json](.mcp.json)). |
+
 ## Use the Published `pr-swarm` GitHub App (2-Minute Setup)
 
 Want to use **Blast Radius PR Swarm** on your own repositories right now with **zero servers to host**?
@@ -61,6 +69,31 @@ blast-radius-swarm/
 
 - **Clean PR (Silence by Default):** [PR #2](https://github.com/alilakkadghat/blast-radius-swarm/pull/2) — 1-line CSS padding change → **0 PR comments**, green check, Chromium skipped.
 - **Breaking PR (`pr-swarm[bot]` on Cloud Run):** [PR #4](https://github.com/alilakkadghat/blast-radius-swarm/pull/4) — removed `POST /api/orders` → caught `HTTP 405` on `/checkout` in headless Chromium and posted root cause + minimal unified diff patch.
+
+![pr-swarm[bot] live regression comment on PR #4 with HTTP 405 proof, root cause, and minimal unified diff](docs/screens/pr-swarm-bot-comment.png)
+
+![GitHub App webhook delivery returning 202 Accepted from Google Cloud Run in 0.43s](docs/screens/cloud-run-webhook-202.png)
+
+## What Is Measured, and What Is Not
+
+| Dimension | Status / Evidence | Source |
+| :--- | :--- | :--- |
+| **False-positive rate on clean PRs (3 scenarios)** | **0/3 (0%)** vs. **1/3 (33%)** for single-prompt generic AI reviewer (live `gemini-3.1-flash-lite`) | [benchmarks/results.md](benchmarks/results.md) |
+| **Silent breaking bugs caught with browser proof (3 scenarios)** | **3/3 (100%)** (`TypeError`, `HTTP 500`, `HTTP 405` verified in headless Chromium) | [benchmarks/results.md](benchmarks/results.md) |
+| **Live GitHub Actions & Cloud Run GitHub App** | Verified live on [PR #1](https://github.com/alilakkadghat/blast-radius-swarm/pull/1), [PR #2](https://github.com/alilakkadghat/blast-radius-swarm/pull/2), [PR #3](https://github.com/alilakkadghat/blast-radius-swarm/pull/3), and [PR #4](https://github.com/alilakkadghat/blast-radius-swarm/pull/4) (create + deduplicated `PATCH` + `0`-comment silence) | GitHub PRs & Actions |
+| **Core unit tests (state transitions, auth, HMAC, gatekeeper)** | **20/20 passing** (`pytest -W error`, zero warnings) | [tests/](tests/) |
+| **Unmeasured scope (not claimed)** | Large multi-service enterprise monorepos, visual/CSS layout diffs (skipped by design), and third-party OAuth-gated user flows | Out of current benchmark scope |
+
+## Every Model Call
+
+Blast Radius PR Swarm makes **at most 2 structured-JSON LLM calls per PR**—and **only 1 call on clean PRs**:
+
+| Call | Module | When It Runs | Input | Structured Output |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Blast-Radius Mapping** | `swarm/mapper.py` | Once per PR | `git diff` + lightweight static route/schema map | `BlastRadius` JSON (`risk_level`, `affected_routes[]`, allowed Playwright steps) |
+| **— Browser Verification** | `swarm/verifier.py` | **0 LLM calls** (skipped entirely if `affected_routes == []`) | `affected_routes[]` from `.blackboard/state.json` | Deterministic Playwright execution + `.png` screenshot + `.zip` trace |
+| **2. Root-Cause & Patch** | `swarm/gatekeeper.py` | **Only when `verified_failures > 0`** (0 calls on clean PRs) | PR diff + captured Playwright failure payload | `GatekeeperAnalysis` JSON (summary, offending file, root cause, minimal unified diff) |
+| **— Blackboard & GitHub Upsert** | `swarm/blackboard.py`, `app/` | **0 LLM calls** | Typed Pydantic state + GitHub REST API | Atomic JSON persistence + deduplicated `<!-- blast-radius-swarm-comment -->` upsert |
 
 ## Quickstart
 
