@@ -43,6 +43,7 @@ jobs:
       - name: Run Blast Radius PR Swarm
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || vars.GEMINI_MODEL }}
           IRYS_API_KEY: ${{ secrets.IRYS_API_KEY }}
           IRYS_API_BASE_URL: ${{ secrets.IRYS_API_BASE_URL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
