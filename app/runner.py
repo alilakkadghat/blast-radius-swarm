@@ -90,8 +90,9 @@ def managed_target_app(repo_dir: Path, config: RepoSwarmConfig):
         )
         if build_proc.returncode != 0:
             raise RuntimeError(
-                f"build_command failed (exit {build_proc.returncode}): "
-                f"{(build_proc.stderr or build_proc.stdout)[-600:]}"
+                f"build_command failed (exit {build_proc.returncode}):\n"
+                f"--- STDOUT (tail) ---\n{build_proc.stdout[-1200:]}\n"
+                f"--- STDERR (tail) ---\n{build_proc.stderr[-1200:]}"
             )
 
     logger.info("Starting target app: %s", config.start_command)
