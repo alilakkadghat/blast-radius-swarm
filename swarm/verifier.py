@@ -89,7 +89,9 @@ def _verify_single_route(
 
     def _on_response(response) -> None:
         parsed_url = urlparse(response.url)
-        if "/api/" in parsed_url.path and response.status >= 400:
+        is_api_error = "/api/" in parsed_url.path and response.status >= 400
+        is_server_crash = response.status >= 500
+        if is_api_error or is_server_crash:
             raw_failures.append(
                 VerifiedFailure(
                     route=route_spec.route,
@@ -165,38 +167,51 @@ def _verify_single_route(
             if any(f.failure_type == "page_error" for f in raw_failures):
                 break
 
-        # Allow any trailing async React render/network errors to surface.
-        page.wait_for_timeout(250)
+        # Allow any trailing async React render/network errors or client-side redirects to settle.
+        page.wait_for_timeout(350)
 
-        # Built-in DOM sanity check: empty #root or NaN/undefined in body.
-        dom_state = page.evaluate(
-            """() => {
-                const root = document.getElementById('root');
-                const rootText = root ? (root.innerText || '').trim() : null;
-                const bodyText = (document.body ? (document.body.innerText || '') : '').trim();
-                return { hasRoot: Boolean(root), rootText, bodyText };
-            }"""
-        )
-        if dom_state["hasRoot"] and not dom_state["rootText"]:
-            raw_failures.append(
-                VerifiedFailure(
-                    route=route_spec.route,
-                    failure_type="dom_assertion",
-                    error_message="Root container #root rendered empty (likely uncaught render crash).",
-                    repro_steps=list(repro_steps),
+        # Built-in DOM sanity check (retry once if a client-side redirect destroys the execution context).
+        dom_state = None
+        for _attempt in range(2):
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=3000)
+                dom_state = page.evaluate(
+                    """() => {
+                        const root = document.getElementById('root') || document.getElementById('__next');
+                        const rootText = root ? (root.innerText || '').trim() : null;
+                        const bodyText = (document.body ? (document.body.innerText || '') : '').trim();
+                        return { hasRoot: Boolean(root), rootText, bodyText };
+                    }"""
                 )
-            )
-        else:
-            broken_match = BROKEN_TOKEN_RE.search(dom_state["bodyText"])
-            if broken_match and not any(f.failure_type == "dom_assertion" for f in raw_failures):
+                break
+            except Exception as exc:
+                if "Execution context was destroyed" in str(exc) and _attempt == 0:
+                    page.wait_for_timeout(600)
+                    continue
+                logger.warning("Skipping DOM sanity check on %s due to navigation: %s", route_spec.route, exc)
+                break
+
+        if dom_state is not None:
+            if dom_state["hasRoot"] and not dom_state["rootText"]:
                 raw_failures.append(
                     VerifiedFailure(
                         route=route_spec.route,
                         failure_type="dom_assertion",
-                        error_message=f"DOM sanity check detected '{broken_match.group(1)}' on {route_spec.route}.",
+                        error_message="Root container rendered empty (likely uncaught render crash).",
                         repro_steps=list(repro_steps),
                     )
                 )
+            else:
+                broken_match = BROKEN_TOKEN_RE.search(dom_state["bodyText"])
+                if broken_match and not any(f.failure_type == "dom_assertion" for f in raw_failures):
+                    raw_failures.append(
+                        VerifiedFailure(
+                            route=route_spec.route,
+                            failure_type="dom_assertion",
+                            error_message=f"DOM sanity check detected '{broken_match.group(1)}' on {route_spec.route}.",
+                            repro_steps=list(repro_steps),
+                        )
+                    )
 
         # Deduplicate failures while keeping the highest-signal root errors first.
         deduped = _deduplicate_failures(raw_failures)
