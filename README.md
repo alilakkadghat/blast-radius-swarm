@@ -81,7 +81,7 @@ blast-radius-swarm/
 | **False-positive rate on clean PRs (3 scenarios)** | **0/3 (0%)** vs. **1/3 (33%)** for single-prompt generic AI reviewer (live `gemini-3.1-flash-lite`) | [benchmarks/results.md](benchmarks/results.md) |
 | **Silent breaking bugs caught with browser proof (3 scenarios)** | **3/3 (100%)** (`TypeError`, `HTTP 500`, `HTTP 405` verified in headless Chromium) | [benchmarks/results.md](benchmarks/results.md) |
 | **Live GitHub Actions & Cloud Run GitHub App** | Verified live on [PR #1](https://github.com/alilakkadghat/blast-radius-swarm/pull/1), [PR #2](https://github.com/alilakkadghat/blast-radius-swarm/pull/2), [PR #3](https://github.com/alilakkadghat/blast-radius-swarm/pull/3), and [PR #4](https://github.com/alilakkadghat/blast-radius-swarm/pull/4) (create + deduplicated `PATCH` + `0`-comment silence) | GitHub PRs & Actions |
-| **Core unit tests (state transitions, auth, HMAC, gatekeeper)** | **20/20 passing** (`pytest -W error`, zero warnings) | [tests/](tests/) |
+| **Core unit tests (state transitions, auth, HMAC, gatekeeper)** | **23/23 passing** (`pytest -W error`, zero warnings) | [tests/](tests/) |
 | **Unmeasured scope (not claimed)** | Large multi-service enterprise monorepos, visual/CSS layout diffs (skipped by design), and third-party OAuth-gated user flows | Out of current benchmark scope |
 
 ## Every Model Call
@@ -166,9 +166,21 @@ To verify pull requests across **any** repository with 1-click install and a ded
    ```
 2. **Deploy the webhook server (`Dockerfile` → Google Cloud Run / Railway / Render / Fly.io):**
    - Required environment variables / secrets: `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY` (or `GITHUB_PRIVATE_KEY_PATH`), `GITHUB_WEBHOOK_SECRET`, `GEMINI_API_KEY` (and optional `GEMINI_MODEL`).
-   - **Cloud Run settings:** Enable **"CPU is always allocated"** (`--no-cpu-throttling`) so background verification jobs finish after returning `202 Accepted`, with at least **`2 GiB` RAM** and **`2 vCPU`** for Vite builds + headless Chromium.
+   - **Cloud Run settings:** Enable **"CPU is always allocated"** (`--no-cpu-throttling`) so background verification jobs finish after returning `202 Accepted`, with **`4 GiB` RAM** (`2 GiB` minimum for lightweight apps) and **`2 vCPU`** for Node/Next.js builds + headless Chromium.
    - Orchestrator secrets are automatically stripped from target-repo `build_command` and `start_command` subprocesses (`app/config.py`).
-3. **Run the webhook server locally for development:**
+3. **Testing Auth-Gated Routes & Multi-Tenant Credentials:**
+   - If your app's affected routes sit behind a login wall, add an optional `auth:` block in `.blast-radius.yml` so Playwright authenticates *before* visiting protected routes (supports `login_api_url` + `login_body`, browser UI `login_url` + `steps`, static `headers`, or `cookies`):
+     ```yaml
+     auth:
+       login_api_url: "/api/auth/login"
+       login_body:
+         email: "demo@example.test"      # dummy account created by db:seed
+         password: "dev-seed-password"   # non-secret dev default, safe in git
+     ```
+   - **Self-contained seeded test accounts (hosted GitHub App):** Any repo using a disposable test DB can seed a dummy dev account in `build_command` and place those non-secret dev credentials directly in `.blast-radius.yml` — zero manual env-var setup needed on the host.
+   - **Sensitive staging credentials (self-hosted GitHub Actions):** Teams that need real staging passwords or private `DATABASE_URL`s should use [.github/workflows/blast-radius.yml](.github/workflows/blast-radius.yml) so all secrets stay inside their own repository's GitHub Secrets (with `${ENV_VAR}` expansion supported in `auth:` for non-orchestrator variables).
+   - **Future hosted SaaS upgrade:** For multi-tenant hosted dashboards, per-repo encrypted secrets can be stored per `installation_id` + `repository_id` in KMS / Secret Manager and injected only for that repository's run.
+4. **Run the webhook server locally for development:**
    ```bash
    uvicorn app.webhook_server:app --host 0.0.0.0 --port 8080
    ```
@@ -225,7 +237,7 @@ Both runs below executed all 3 agents (`Mapper → Verifier → Gatekeeper`) wit
 
 ## Running Unit Tests
 
-All 20 unit tests (`test_blackboard.py`, `test_mapper.py`, `test_gatekeeper.py`, `test_webhook_app.py`) pass with zero warnings:
+All 23 unit tests (`test_blackboard.py`, `test_mapper.py`, `test_gatekeeper.py`, `test_webhook_app.py`) pass with zero warnings:
 
 ```bash
 pytest -W error
