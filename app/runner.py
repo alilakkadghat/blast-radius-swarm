@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -96,23 +98,38 @@ def managed_target_app(repo_dir: Path, config: RepoSwarmConfig):
             )
 
     logger.info("Starting target app: %s", config.start_command)
-    proc = subprocess.Popen(
-        config.start_command,
-        shell=True,
-        cwd=str(repo_dir),
-        env=safe_env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    popen_kwargs: dict = {
+        "shell": True,
+        "cwd": str(repo_dir),
+        "env": safe_env,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen(config.start_command, **popen_kwargs)
     try:
         _wait_for_health(config.health_url, timeout_s=config.startup_timeout_s)
         yield
     finally:
-        proc.terminate()
+        if os.name != "nt":
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        else:
+            proc.terminate()
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            if os.name != "nt":
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                proc.kill()
             proc.wait(timeout=5)
 
 
@@ -126,7 +143,10 @@ def verify_pull_request(job: PullRequestJob) -> BlackboardState | None:
     )
     installation_token = get_installation_token(job.installation_id)
 
-    with tempfile.TemporaryDirectory(prefix=f"blast-radius-pr-{job.pr_number}-") as tmp_dir:
+    with tempfile.TemporaryDirectory(
+        prefix=f"blast-radius-pr-{job.pr_number}-",
+        ignore_cleanup_errors=True,
+    ) as tmp_dir:
         tmp_path = Path(tmp_dir)
         repo_dir = tmp_path / "repo"
 
