@@ -35,10 +35,17 @@ Your job is to inspect the PR git diff and the verified Playwright failure paylo
 1. `summary`: 1-sentence executive summary of the verified regression.
 2. `root_cause`: Clear technical explanation tying the runtime error directly to the offending file/change in the PR diff.
 3. `offending_file`: Exact path of the file in the PR diff that caused the break.
-4. `suggested_patch`: Minimal unified diff snippet (without backticks) that fixes the regression cleanly.
+4. `suggested_patch`: Complete, minimal unified diff snippet (without backticks) that fixes the regression cleanly. Review EVERY destructive or breaking statement in the PR diff (dropped views, columns, constraints, triggers, or removed endpoints) — do not leave half-reverted destructive statements in the patch.
 
 Be concise, factual, and avoid any unrelated style nitpicks.
 """
+
+
+def _is_ephemeral_runner_path(path: str | None) -> bool:
+    if not path:
+        return False
+    normalized = path.replace("\\", "/")
+    return normalized.startswith(("/tmp/", "/var/folders/")) or "/AppData/Local/Temp/" in normalized
 
 
 def format_pr_comment(
@@ -88,10 +95,16 @@ def format_pr_comment(
 
     lines.append("")
     lines.append("#### Captured Playwright Evidence")
-    if primary.screenshot_path:
-        lines.append(f"- **Screenshot:** `{primary.screenshot_path}`")
-    if primary.trace_path:
-        lines.append(f"- **Playwright Trace:** `{primary.trace_path}`")
+    if _is_ephemeral_runner_path(primary.screenshot_path) or _is_ephemeral_runner_path(primary.trace_path):
+        lines.append(
+            "- Full-page screenshot and Playwright trace were captured in an ephemeral GitHub App runner "
+            "(run via `.github/workflows/blast-radius.yml` to attach downloadable workflow artifacts)."
+        )
+    else:
+        if primary.screenshot_path:
+            lines.append(f"- **Screenshot:** `{primary.screenshot_path}`")
+        if primary.trace_path:
+            lines.append(f"- **Playwright Trace:** `{primary.trace_path}`")
 
     lines.extend(
         [

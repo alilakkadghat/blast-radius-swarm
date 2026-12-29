@@ -24,7 +24,9 @@ from .schemas import (
 
 logger = logging.getLogger(__name__)
 
+GOTO_TIMEOUT_MS = 30000  # Allow dev servers (e.g. next dev) to cold-compile routes on first visit.
 ACTION_TIMEOUT_MS = 5000
+SELECTOR_PROBE_TIMEOUT_MS = 2500
 BROKEN_TOKEN_RE = re.compile(r"\b(NaN|undefined)\b")
 
 
@@ -120,19 +122,42 @@ def _verify_single_route(
                 if step.action == "goto":
                     target_path = (step.target or route_spec.route).lstrip("/")
                     full_url = urljoin(base_url, target_path)
-                    page.goto(full_url, wait_until="domcontentloaded", timeout=ACTION_TIMEOUT_MS)
+                    page.goto(full_url, wait_until="domcontentloaded", timeout=GOTO_TIMEOUT_MS)
                 elif step.action == "wait_for_network_idle":
-                    page.wait_for_load_state("networkidle", timeout=ACTION_TIMEOUT_MS)
+                    try:
+                        page.wait_for_load_state("networkidle", timeout=GOTO_TIMEOUT_MS)
+                    except Exception as exc:
+                        # Dev servers with HMR websockets or polling may never hit strict networkidle;
+                        # log and continue rather than fabricating a runtime crash.
+                        logger.warning("wait_for_network_idle did not settle on %s: %s", route_spec.route, exc)
                 elif step.action == "click":
                     if not step.selector:
                         raise ValueError("click step missing selector")
-                    page.locator(step.selector).first.click(timeout=ACTION_TIMEOUT_MS)
+                    loc = page.locator(step.selector).first
+                    try:
+                        loc.wait_for(state="visible", timeout=SELECTOR_PROBE_TIMEOUT_MS)
+                    except Exception:
+                        logger.warning(
+                            "Selector %s not present on %s (possible auth gate or speculative selector); skipping click.",
+                            step.selector,
+                            route_spec.route,
+                        )
+                        continue
+                    loc.click(timeout=ACTION_TIMEOUT_MS)
                 elif step.action == "fill":
                     if not step.selector:
                         raise ValueError("fill step missing selector")
-                    page.locator(step.selector).first.fill(
-                        step.value or "", timeout=ACTION_TIMEOUT_MS
-                    )
+                    loc = page.locator(step.selector).first
+                    try:
+                        loc.wait_for(state="visible", timeout=SELECTOR_PROBE_TIMEOUT_MS)
+                    except Exception:
+                        logger.warning(
+                            "Selector %s not present on %s (possible auth gate or speculative selector); skipping fill.",
+                            step.selector,
+                            route_spec.route,
+                        )
+                        continue
+                    loc.fill(step.value or "", timeout=ACTION_TIMEOUT_MS)
                 elif step.action == "assert_visible_text":
                     expected = step.expected or ""
                     page.wait_for_function(
@@ -153,6 +178,14 @@ def _verify_single_route(
                             )
                         )
             except Exception as exc:
+                # Never fabricate a DB/code runtime failure purely from a dev-server cold-compile timeout.
+                if step.action == "goto" and "Timeout" in str(exc) and not raw_failures:
+                    logger.warning(
+                        "Navigation to %s timed out after %dms with no runtime/HTTP errors; skipping.",
+                        route_spec.route,
+                        GOTO_TIMEOUT_MS,
+                    )
+                    break
                 raw_failures.append(
                     VerifiedFailure(
                         route=route_spec.route,

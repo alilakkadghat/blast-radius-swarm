@@ -35,10 +35,12 @@ Strict Rules:
    - "assert_no_nan"
    - "assert_visible_text" (set `expected` to short text expected on screen, e.g. "$")
 4. Never use placeholder routes like "/product/:id"; substitute a concrete seeded ID like "/product/1".
-5. Keep interaction sequences minimal (3 to 7 steps) and grounded strictly in selectors present in the repo context.
+5. NEVER invent or guess a selector (`data-testid`, CSS id, or class) that does NOT appear verbatim in `## Frontend data-testid Selectors` or `## Key Source Files`. If no explicit selector is listed for a route, ONLY use `goto`, `wait_for_network_idle`, and `assert_no_nan`.
+6. Keep interaction sequences minimal (2 to 6 steps) and grounded strictly in selectors present in the repo context.
 """
 
 DYNAMIC_SEGMENT_RE = re.compile(r":([A-Za-z_][A-Za-z0-9_]*)")
+DATA_TESTID_SELECTOR_RE = re.compile(r"""data-testid\s*=\s*['"]([^'"]+)['"]""")
 
 
 def _normalize_route(route: str) -> str:
@@ -48,7 +50,10 @@ def _normalize_route(route: str) -> str:
     return DYNAMIC_SEGMENT_RE.sub("1", cleaned)
 
 
-def _sanitize_blast_radius(raw: BlastRadius) -> BlastRadius:
+def _sanitize_blast_radius(
+    raw: BlastRadius,
+    known_testids: set[str] | None = None,
+) -> BlastRadius:
     sanitized_routes: list[AffectedRoute] = []
     seen_routes: set[str] = set()
 
@@ -60,6 +65,17 @@ def _sanitize_blast_radius(raw: BlastRadius) -> BlastRadius:
 
         steps: list[InteractionStep] = []
         for step in item.expected_interactions:
+            # Drop click/fill steps referencing hallucinated data-testid selectors not found in the repo.
+            if step.action in ("click", "fill") and step.selector and known_testids is not None:
+                m = DATA_TESTID_SELECTOR_RE.search(step.selector)
+                if m and m.group(1) not in known_testids:
+                    logger.warning(
+                        "Dropping hallucinated selector %s on route %s (not in indexed repo testids).",
+                        step.selector,
+                        route,
+                    )
+                    continue
+
             target = _normalize_route(step.target) if step.target else None
             steps.append(
                 InteractionStep(
@@ -143,7 +159,10 @@ def run_mapper(
         user_prompt=user_prompt,
         response_model=BlastRadius,
     )
-    sanitized = _sanitize_blast_radius(response.parsed)
+    sanitized = _sanitize_blast_radius(
+        response.parsed,
+        known_testids=set(repo_context.frontend_testids),
+    )
 
     store.add_metrics(
         prompt_tokens=response.prompt_tokens,

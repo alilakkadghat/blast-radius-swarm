@@ -132,3 +132,46 @@ def test_mapper_normalizes_dynamic_route_segments(tmp_path: Path) -> None:
     assert mapped.blast_radius.affected_routes[0].expected_interactions[0].target == "/product/1"
     assert mapped.metrics.prompt_tokens == 200
     assert mapped.metrics.completion_tokens == 80
+
+
+def test_mapper_strips_hallucinated_data_testid_selectors(tmp_path: Path) -> None:
+    store = BlackboardStore(tmp_path / "state.json")
+    store.initialize(
+        pr_number=13,
+        repository="owner/repo",
+        base_ref="origin/main",
+        diff_metadata=DiffMetadata(
+            changed_files=["sample-app/backend/main.py"],
+            diff_text="diff --git a/sample-app/backend/main.py b/sample-app/backend/main.py\n+foo\n",
+        ),
+    )
+    stub = StubProvider(
+        BlastRadius(
+            summary="Checkout updated",
+            risk_level="medium",
+            affected_routes=[
+                AffectedRoute(
+                    route="/checkout",
+                    reason="Checkout changed",
+                    expected_interactions=[
+                        InteractionStep(action="goto", target="/checkout"),
+                        InteractionStep(
+                            action="fill",
+                            selector="[data-testid='hallucinated-nonexistent-input']",
+                            value="abc",
+                        ),
+                        InteractionStep(
+                            action="click",
+                            selector="[data-testid='place-order-btn']",
+                        ),
+                    ],
+                )
+            ],
+        )
+    )
+
+    repo_root = Path(__file__).resolve().parents[1]
+    mapped = run_mapper(store=store, provider=stub, repo_dir=repo_root)
+    selectors = [s.selector for s in mapped.blast_radius.affected_routes[0].expected_interactions]
+    assert "[data-testid='hallucinated-nonexistent-input']" not in selectors
+    assert "[data-testid='place-order-btn']" in selectors

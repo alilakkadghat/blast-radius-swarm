@@ -144,3 +144,21 @@ def test_upsert_github_pr_comment_creates_then_updates() -> None:
         client.post.assert_not_called()
         patched_url = client.patch.call_args.args[0]
         assert patched_url.endswith("/repos/owner/repo/issues/comments/201")
+
+
+def test_gatekeeper_hides_ephemeral_tmp_artifact_paths(tmp_path: Path) -> None:
+    failure = VerifiedFailure(
+        route="/checkout",
+        failure_type="network_error",
+        error_message="HTTP 500 on GET /api/orders",
+        http_status=500,
+        failing_endpoint="/api/orders",
+        screenshot_path="/tmp/blast-radius-pr-2-abc/artifacts/pr-2/checkout-failure.png",
+        trace_path="/tmp/blast-radius-pr-2-abc/artifacts/pr-2/checkout-trace.zip",
+        repro_steps=["Open /checkout"],
+    )
+    store = _setup_verified_store(tmp_path, failures=[failure])
+    final_state = run_gatekeeper(store=store, provider=HeuristicProvider(), dry_run=True)
+    md = final_state.gatekeeper.comment_markdown or ""
+    assert "/tmp/blast-radius-pr-2-abc" not in md
+    assert "ephemeral GitHub App runner" in md
