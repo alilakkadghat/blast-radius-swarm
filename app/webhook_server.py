@@ -13,6 +13,11 @@ from .runner import PullRequestJob, verify_pull_request
 
 load_dotenv()
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s [%(name)s] %(message)s",
+    force=True,
+)
 logger = logging.getLogger("blast_radius_github_app")
 
 HANDLED_PR_ACTIONS = frozenset({"opened", "synchronize", "reopened"})

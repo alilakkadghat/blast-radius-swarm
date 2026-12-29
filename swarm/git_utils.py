@@ -218,4 +218,20 @@ def build_repo_context(repo_dir: str | Path = ".") -> RepoContext:
         if len(ctx.key_files_summary) < 10 and rel.endswith(("App.jsx", "App.tsx", "page.tsx", "page.jsx")):
             ctx.key_files_summary[rel] = text[:5500]
 
+        # Derive Next.js App Router page routes (.../app/foo/bar/page.tsx -> /foo/bar)
+        if "/app/" in f"/{rel}" and rel.endswith(("page.tsx", "page.jsx", "page.js", "page.ts")):
+            after_app = f"/{rel}".split("/app/", 1)[1]
+            parts = [p for p in after_app.split("/")[:-1] if not (p.startswith("(") and p.endswith(")"))]
+            next_route = "/" + "/".join(parts) if parts else "/"
+            if next_route not in routes_seen:
+                routes_seen.add(next_route)
+                ctx.frontend_routes.append(next_route)
+
+        # Derive Next.js App Router API routes (.../app/api/foo/route.ts -> /api/foo)
+        if "/app/api/" in f"/{rel}" and rel.endswith(("route.ts", "route.js", "route.tsx", "route.jsx")):
+            after_api = f"/{rel}".split("/app/api/", 1)[1]
+            api_parts = after_api.split("/")[:-1]
+            api_route = "/api/" + "/".join(api_parts) if api_parts else "/api"
+            ctx.backend_endpoints.append({"method": "ANY", "path": api_route, "file": rel})
+
     return ctx
