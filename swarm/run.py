@@ -101,6 +101,7 @@ def run_swarm(
     diff_file: str | Path | None = None,
     provider: LLMProvider | None = None,
     github_token: str | None = None,
+    auth_config: dict | None = None,
 ) -> BlackboardState:
     """Execute the full 3-agent Blast Radius PR Swarm pipeline."""
     repo_path = Path(repo_dir).resolve()
@@ -138,6 +139,7 @@ def run_swarm(
                 store=store,
                 app_url=app_url,
                 artifacts_dir=artifacts_dir,
+                auth_config=auth_config,
             )
 
         # Agent 3: Zero-Noise Gatekeeper Reporter

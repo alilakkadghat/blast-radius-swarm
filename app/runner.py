@@ -177,6 +177,7 @@ def verify_pull_request(job: PullRequestJob) -> BlackboardState | None:
                 auto_start_app=False,
                 repo_dir=repo_dir,
                 github_token=installation_token,
+                auth_config=config.auth.model_dump() if config.auth else None,
             )
 
         logger.info(

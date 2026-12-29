@@ -53,20 +53,91 @@ def _describe_step(step: InteractionStep) -> str:
     return step.action
 
 
+def _apply_auth_setup(context, page, base_url: str, auth_config: dict | None) -> None:
+    """Authenticate the Playwright browser context before verifying protected routes."""
+    if not auth_config:
+        return
+
+    cookies = auth_config.get("cookies") or []
+    if cookies:
+        normalized_cookies = []
+        for c in cookies:
+            entry = {k: v for k, v in c.items() if v is not None}
+            if "url" not in entry and "domain" not in entry:
+                entry["url"] = base_url
+            normalized_cookies.append(entry)
+        context.add_cookies(normalized_cookies)
+
+    login_api_url = auth_config.get("login_api_url")
+    if login_api_url:
+        api_target = (
+            login_api_url
+            if login_api_url.startswith(("http://", "https://"))
+            else urljoin(base_url, login_api_url.lstrip("/"))
+        )
+        method = str(auth_config.get("login_method") or "POST").upper()
+        body = auth_config.get("login_body") or {}
+        req_fn = context.request.put if method == "PUT" else context.request.post
+        resp = req_fn(api_target, data=body, timeout=GOTO_TIMEOUT_MS)
+        logger.info("Auth API %s %s -> HTTP %d", method, api_target, resp.status)
+
+    login_url = auth_config.get("login_url")
+    if login_url:
+        target = (
+            login_url
+            if login_url.startswith(("http://", "https://"))
+            else urljoin(base_url, login_url.lstrip("/"))
+        )
+        page.goto(target, wait_until="domcontentloaded", timeout=GOTO_TIMEOUT_MS)
+
+    for step in auth_config.get("steps") or []:
+        action = step.get("action")
+        timeout = int(step.get("timeout_ms") or ACTION_TIMEOUT_MS)
+        if action == "goto" and step.get("target"):
+            page.goto(
+                urljoin(base_url, str(step["target"]).lstrip("/")),
+                wait_until="domcontentloaded",
+                timeout=GOTO_TIMEOUT_MS,
+            )
+        elif action == "fill" and step.get("selector"):
+            page.locator(step["selector"]).first.fill(str(step.get("value") or ""), timeout=timeout)
+        elif action == "click" and step.get("selector"):
+            page.locator(step["selector"]).first.click(timeout=timeout)
+        elif action == "wait_for_network_idle":
+            try:
+                page.wait_for_load_state("networkidle", timeout=GOTO_TIMEOUT_MS)
+            except Exception:
+                pass
+        elif action == "wait":
+            page.wait_for_timeout(timeout)
+
+
 def _verify_single_route(
     browser,
     app_url: str,
     route_spec: AffectedRoute,
     pr_artifacts_dir: Path,
+    auth_config: dict | None = None,
 ) -> list[VerifiedFailure]:
     base_url = app_url.rstrip("/") + "/"
     slug = _slugify_route(route_spec.route)
     repro_steps: list[str] = []
     raw_failures: list[VerifiedFailure] = []
 
-    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    context_kwargs: dict = {"viewport": {"width": 1280, "height": 800}}
+    if auth_config and auth_config.get("headers"):
+        context_kwargs["extra_http_headers"] = dict(auth_config["headers"])
+
+    context = browser.new_context(**context_kwargs)
     context.tracing.start(screenshots=True, snapshots=True)
     page = context.new_page()
+
+    # Authenticate before attaching route failure listeners so login flow stays clean.
+    if auth_config:
+        try:
+            _apply_auth_setup(context, page, base_url, auth_config)
+        except Exception as exc:
+            logger.warning("Pre-verification auth setup failed on %s: %s", route_spec.route, exc)
 
     def _on_pageerror(exc: Exception) -> None:
         raw_failures.append(
@@ -329,6 +400,7 @@ def run_verifier(
     store: BlackboardStore,
     app_url: str = "http://127.0.0.1:8000",
     artifacts_dir: str | Path = "artifacts",
+    auth_config: dict | None = None,
 ) -> BlackboardState:
     """Execute Agent 2: run headless Playwright only on mapped affected routes."""
     state = store.read()
@@ -364,6 +436,7 @@ def run_verifier(
                     app_url=app_url,
                     route_spec=route_spec,
                     pr_artifacts_dir=pr_artifacts_dir,
+                    auth_config=auth_config,
                 )
                 all_failures.extend(route_failures)
         finally:

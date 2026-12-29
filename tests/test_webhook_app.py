@@ -184,3 +184,35 @@ def test_verify_webhook_signature_helper() -> None:
     assert verify_webhook_signature(body, sig, "abc") is True
     assert verify_webhook_signature(body, sig, "wrong") is False
     assert verify_webhook_signature(body, None, "abc") is False
+
+
+def test_load_repo_config_with_auth_and_safe_env_expansion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_LOGIN_PASS", "seed-pass-123")
+    monkeypatch.setenv("GEMINI_API_KEY", "should-never-expand")
+
+    cfg_file = tmp_path / ".blast-radius.yml"
+    cfg_file.write_text(
+        'start_command: "npm run dev"\n'
+        "auth:\n"
+        '  login_api_url: "/api/auth/login"\n'
+        "  login_body:\n"
+        '    email: "supervisor@setu.test"\n'
+        '    password: "${TEST_LOGIN_PASS}"\n'
+        '    leaked: "${GEMINI_API_KEY}"\n'
+        '  login_url: "/supervisor"\n'
+        "  steps:\n"
+        '    - { action: "fill", selector: "input[type=password]", value: "${TEST_LOGIN_PASS}" }\n'
+        '    - { action: "click", selector: "button[type=submit]" }\n'
+        '    - { action: "wait_for_network_idle" }\n',
+        encoding="utf-8",
+    )
+    cfg = load_repo_config(tmp_path)
+    assert cfg.auth is not None
+    assert cfg.auth.login_api_url == "/api/auth/login"
+    assert cfg.auth.login_body["password"] == "seed-pass-123"
+    # Orchestrator secrets must never expand into untrusted repo config
+    assert cfg.auth.login_body["leaked"] == "${GEMINI_API_KEY}"
+    assert len(cfg.auth.steps) == 3
+    assert cfg.auth.steps[0].value == "seed-pass-123"
