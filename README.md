@@ -4,6 +4,12 @@ Noise-free runtime PR verification built on **Stateful Swarms** (shared, persist
 
 Most AI code review bots flood pull requests with low-signal style nitpicks while missing silent runtime regressions (such as a renamed backend JSON key or SQL column breaking a frontend page). Blast Radius PR Swarm maps a PR's git diff to affected routes, tests **only** those routes in headless Chromium, and enforces a strict **Silence by Default** invariant — posting a single, evidence-backed PR comment only when it captures a reproducible runtime failure.
 
+## Watch the Live Demo
+
+<video src="https://github.com/alilakkadghat/blast-radius-swarm/raw/main/docs/screens/Blast_Radius_PR_Swarm_Launch.mp4" controls="controls" width="100%"></video>
+
+> If the inline player does not load in your viewer, [watch or download the launch walkthrough (`Blast_Radius_PR_Swarm_Launch.mp4`)](docs/screens/Blast_Radius_PR_Swarm_Launch.mp4).
+
 ## Who Uses It
 
 | Who | How they use Blast Radius PR Swarm |
